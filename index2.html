@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>GeoDatabox GIS | Terrenos Renovables</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <link href="https://api.mapbox.com/mapbox-gl-js/v3.5.1/mapbox-gl.css" rel="stylesheet">
+  <link href="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.5.0/mapbox-gl-draw.css" rel="stylesheet">
+
+  <link rel="stylesheet" href="styles2.css">
+</head>
+
+<body>
+
+<div class="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-icon">G</div>
+      GeoDatabox GIS
+    </div>
+
+    <div class="nav">
+      <div class="nav-item active" data-module="mapa">Mapa GIS</div>
+      <div class="nav-item" data-module="terrenos">Terrenos</div>
+      <div class="nav-item" data-module="propietarios">Propietarios</div>
+      <div class="nav-item" data-module="contratos">Contratos</div>
+      <div class="nav-item" data-module="operacion">Operación</div>
+    </div>
+
+    <div class="top-right">
+      <button id="btnDrawPolygon" class="top-btn danger">Dibujar terreno</button>
+      <button id="btnSaveDraw" class="top-btn primary">Guardar dibujo</button>
+      <div class="avatar">GD</div>
+    </div>
+  </div>
+
+  <div class="layout">
+
+    <aside class="sidebar">
+      <div class="sb-section">Principal</div>
+
+      <div class="sb-item active" data-module="mapa">Mapa GIS</div>
+      <div class="sb-item" data-module="terrenos">
+        Terrenos
+        <span id="badgeTerrenos" class="sb-badge b-acc">0</span>
+      </div>
+      <div class="sb-item" data-module="propietarios">Propietarios</div>
+      <div class="sb-item" data-module="contratos">Contratos</div>
+      <div class="sb-item" data-module="operacion">Operación</div>
+
+      <div class="sb-section">Importación</div>
+
+      <label class="sb-action">
+        Importar GeoJSON
+        <input type="file" id="geojsonInput" accept=".geojson,.json">
+      </label>
+
+      <label class="sb-action">
+        Importar CSV
+        <input type="file" id="csvInput" accept=".csv">
+      </label>
+
+      <label class="sb-action amber">
+        Importar colonias
+        <input type="file" id="coloniasInput" accept=".geojson,.json">
+      </label>
+
+      <button id="toggleColonias" class="sb-action amber-btn">
+        Ver colonias
+      </button>
+
+      <div class="sb-section">Mapa base</div>
+
+      <select id="mapStyleSelect" class="sb-select">
+        <option value="mapbox://styles/mapbox/streets-v12">Streets</option>
+        <option value="mapbox://styles/mapbox/outdoors-v12" selected>Outdoors</option>
+        <option value="mapbox://styles/mapbox/light-v11">Light</option>
+        <option value="mapbox://styles/mapbox/dark-v11">Dark</option>
+        <option value="mapbox://styles/mapbox/satellite-streets-v12">Satélite</option>
+      </select>
+
+      <button id="toggle3d" class="sb-action">Vista 3D</button>
+
+      <div class="sb-section">Filtro</div>
+
+      <select id="estatusFilter" class="sb-select">
+        <option value="todos">Todos los terrenos</option>
+        <option value="captado">Captado</option>
+        <option value="en_validacion">En validación</option>
+        <option value="en_contrato">En contrato</option>
+        <option value="firmado">Firmado</option>
+        <option value="activo">Activo</option>
+        <option value="vencido">Vencido</option>
+        <option value="en_conflicto">En conflicto</option>
+      </select>
+
+      <div class="sb-spacer"></div>
+
+      <div class="sb-footer">
+        <div class="upgrade-card">
+          <div class="upgrade-title">Regla de carga</div>
+          <div class="upgrade-sub">
+            CSV y GeoJSON deben venir en EPSG:4326 / WGS84 con latitud y longitud válidas.
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+
+      <!-- MAPA -->
+      <section id="mod-mapa" class="mod visible">
+        <div class="map-wrap">
+
+          <div class="map-zone">
+            <div id="map"></div>
+
+            <div class="map-overlay-top">
+              <div class="map-search">
+                <input id="mapSearch" placeholder="Buscar predio, municipio o estatus...">
+              </div>
+            </div>
+
+            <div id="terrainDetailPanel" class="map-detail-panel hidden">
+              <button id="closeDetailPanel" class="panel-close">×</button>
+              <span class="detail-chip">Ficha territorial</span>
+              <h3 id="detailTitle">Terreno</h3>
+              <p id="detailSubtitle">—</p>
+
+              <div class="detail-grid">
+                <div><label>Tipo</label><strong id="detailTipo">—</strong></div>
+                <div><label>Estatus</label><strong id="detailEstatus">—</strong></div>
+                <div><label>Municipio</label><strong id="detailMunicipio">—</strong></div>
+                <div><label>Estado</label><strong id="detailEstado">—</strong></div>
+                <div><label>Superficie</label><strong id="detailHa">—</strong></div>
+                <div><label>Riesgo</label><strong id="detailRiesgo">—</strong></div>
+                <div><label>Colonia detectada</label><strong id="detailColonia">—</strong></div>
+                <div><label>Código Postal</label><strong id="detailCP">—</strong></div>
+              </div>
+
+              <div class="detail-notes">
+                <label>Observaciones</label>
+                <p id="detailObs">—</p>
+              </div>
+
+              <div class="terrain-tabs">
+  <button class="terrain-tab active" data-tab="expediente">Expediente</button>
+  <button class="terrain-tab" data-tab="documentos">Documentos</button>
+  <button class="terrain-tab" data-tab="bitacora">Bitácora</button>
+  <button class="terrain-tab" data-tab="contacto">Contacto</button>
+</div>
+
+<div id="terrainTabContent" class="terrain-tab-content">
+  Selecciona una opción para consultar el expediente.
+</div>
+<div id="documentUploadBox" class="doc-upload-box hidden">
+  <select id="tipoDocumento">
+    <option value="Escritura">Escritura</option>
+    <option value="INE propietario">INE propietario</option>
+    <option value="Predial">Predial</option>
+    <option value="Contrato">Contrato</option>
+    <option value="Plano">Plano</option>
+    <option value="Permiso">Permiso</option>
+    <option value="Anexo">Anexo</option>
+    <option value="Otro">Otro</option>
+  </select>
+
+  <input id="docObservaciones" placeholder="Observaciones del documento">
+
+  <label class="doc-file-btn">
+    Subir anexo
+    <input type="file" id="documentInput">
+  </label>
+
+  <div id="documentsList" class="documents-list"></div>
+</div>
+
+
+
+            </div>
+          </div>
+
+          <aside class="map-panel">
+            <div class="mp-header">
+              Alertas operativas
+              <div class="mp-sub">Seguimiento territorial</div>
+            </div>
+
+            <div id="alertsList">
+              <div class="alert-card ac-amb">
+                <div class="ac-title">Documentación pendiente</div>
+                <div class="ac-sub">Predios sin expediente completo.</div>
+                <div class="ac-meta">Validación requerida</div>
+              </div>
+
+              <div class="alert-card ac-grn">
+                <div class="ac-title">GIS conectado</div>
+                <div class="ac-sub">Mapbox + Supabase activos.</div>
+                <div class="ac-meta">MVP operativo</div>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <div class="map-stats-bar">
+          <div class="ms">
+            <span id="statTerrenos" class="ms-num">0</span>
+            <span class="ms-lbl">predios</span>
+          </div>
+
+          <div class="ms">
+            <span id="statHectareas" class="ms-num">0</span>
+            <span class="ms-lbl">hectáreas</span>
+          </div>
+
+          <div class="ms">
+            <span id="statActivos" class="ms-num green">0</span>
+            <span class="ms-lbl">activos</span>
+          </div>
+
+          <div class="ms">
+            <span id="statRevision" class="ms-num amber">0</span>
+            <span class="ms-lbl">revisión</span>
+          </div>
+
+          <div class="ms">
+            <span id="statRiesgo" class="ms-num red">0</span>
+            <span class="ms-lbl">riesgo alto</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- TERRENOS -->
+      <section id="mod-terrenos" class="mod">
+        <div class="mod-pad">
+          <div class="mod-header">
+            <div>
+              <div class="mod-title">Terrenos</div>
+              <div class="mod-subtitle">Inventario territorial conectado a Supabase</div>
+            </div>
+
+            <div class="mod-actions">
+              <button id="downloadCsvTemplate" class="btn-outline">Plantilla CSV</button>
+              <button id="goToMapDraw" class="btn-primary">+ Dibujar terreno</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi accent-left">
+              <div id="kpiTotalTerrenos" class="kpi-val">0</div>
+              <div class="kpi-lbl">Total predios</div>
+            </div>
+
+            <div class="kpi green-left">
+              <div id="kpiTotalHa" class="kpi-val">0</div>
+              <div class="kpi-lbl">Hectáreas totales</div>
+            </div>
+
+            <div class="kpi amber-left">
+              <div id="kpiEnRevision" class="kpi-val">0</div>
+              <div class="kpi-lbl">En validación</div>
+            </div>
+
+            <div class="kpi red-left">
+              <div id="kpiRiesgoAlto" class="kpi-val">0</div>
+              <div class="kpi-lbl">Riesgo alto</div>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <input id="terrainSearch" class="search-field" placeholder="Buscar por predio, municipio o estado...">
+            <span class="fchip on" data-filter="todos">Todos</span>
+            <span class="fchip" data-filter="activo">Activos</span>
+            <span class="fchip" data-filter="en_validacion">En validación</span>
+            <span class="fchip" data-filter="vencido">Vencidos</span>
+          </div>
+
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Predio</th>
+                <th>Tipo</th>
+                <th>Municipio</th>
+                <th>Estado</th>
+                <th>Ha</th>
+                <th>Estatus</th>
+                <th>Riesgo</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="terrenosBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- PROPIETARIOS -->
+      <section id="mod-propietarios" class="mod">
+        <div class="mod-pad">
+          <div class="mod-header">
+            <div>
+              <div class="mod-title">Propietarios</div>
+              <div class="mod-subtitle">Módulo listo para conectar propietarios y predios</div>
+            </div>
+            <button class="btn-primary">+ Nuevo propietario</button>
+          </div>
+
+          <div class="owners-empty">
+            <h3>CRM de propietarios</h3>
+            <p>En la siguiente fase conectaremos propietarios, documentos personales y relación N:N con terrenos.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONTRATOS -->
+      <section id="mod-contratos" class="mod">
+        <div class="mod-pad">
+          <div class="mod-header">
+            <div>
+              <div class="mod-title">Contratos</div>
+              <div class="mod-subtitle">Generación, vigencia, firma y vencimientos</div>
+            </div>
+            <button class="btn-primary">Autogenerar contrato</button>
+          </div>
+
+          <div class="owners-empty">
+            <h3>Contratos inteligentes</h3>
+            <p>Después conectaremos plantillas Word/PDF, firma y datos automáticos del polígono.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- OPERACIÓN -->
+      <section id="mod-operacion" class="mod">
+        <div class="mod-pad">
+          <div class="mod-header">
+            <div>
+              <div class="mod-title">Operación</div>
+              <div class="mod-subtitle">Pagos, vencimientos, alertas y seguimiento</div>
+            </div>
+            <button class="btn-primary">Registrar pago</button>
+          </div>
+
+          <div class="owners-empty">
+            <h3>Operación territorial</h3>
+            <p>Esta sección mostrará calendario de pagos, contratos por vencer y alertas operativas.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+</div>
+
+<!-- MODAL GUARDAR TERRENO -->
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <h2>Guardar terreno</h2>
+    <p class="modal-subtitle">Completa la ficha inicial del predio.</p>
+
+    <input id="nombrePredio" placeholder="Nombre del predio">
+    <input id="municipio" placeholder="Municipio">
+    <input id="estado" placeholder="Estado">
+
+    <select id="tipoProyecto">
+      <option value="solar">Solar</option>
+      <option value="eolico">Eólico</option>
+      <option value="mixto">Mixto</option>
+    </select>
+
+    <select id="estatus">
+      <option value="captado">Captado</option>
+      <option value="en_validacion">En validación</option>
+      <option value="en_contrato">En contrato</option>
+      <option value="firmado">Firmado</option>
+      <option value="activo">Activo</option>
+      <option value="vencido">Vencido</option>
+      <option value="en_conflicto">En conflicto</option>
+    </select>
+
+    <select id="riesgo">
+      <option value="bajo">Riesgo bajo</option>
+      <option value="medio">Riesgo medio</option>
+      <option value="alto">Riesgo alto</option>
+    </select>
+
+    <textarea id="observaciones" placeholder="Observaciones"></textarea>
+
+    <div class="modal-actions">
+      <button id="cancelSave" type="button">Cancelar</button>
+      <button id="confirmSave" type="button" class="btn-primary">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div id="importProgress" class="import-progress hidden">
+  <div class="import-card">
+    <h3 id="importTitle">Importando...</h3>
+    <p id="importText">Preparando archivo</p>
+
+    <div class="import-bar">
+      <div id="importFill"></div>
+    </div>
+
+    <small id="importCount">0 / 0</small>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.5.1/mapbox-gl.js"></script>
+<script src="https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.5.0/mapbox-gl-draw.js"></script>
+
+<script src="config.js"></script>
+<script src="app2.js"></script>
+
+</body>
+</html>
